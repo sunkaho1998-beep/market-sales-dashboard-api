@@ -745,6 +745,13 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
   const totalVariants = filtered.reduce((sum, p) => sum + p.variants.length, 0);
   const matchedVariants = filtered.reduce((sum, p) => sum + p.matchedVariants, 0);
   const selectedSales = `sales${period}`;
+  const selectedPreviousSales = `previousSales${period}`;
+  const growthValue = (current, previous) => {
+    const base = number(previous);
+    if (base <= 0) return null;
+    return ((number(current) - base) / base) * 100;
+  };
+  const formatGrowth = value => value == null ? '—' : `${value > 0 ? '+' : ''}${value.toFixed(1)}%`;
   const label = (en, cn) => zh ? cn : en;
 
   const css = `
@@ -777,6 +784,10 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
     .sales-stat-child .sales-stat-name strong{font-weight:600}
     .sales-stat-muted{color:#8b98a9}
     .sales-stat-num{text-align:right;font-variant-numeric:tabular-nums}
+    .sales-stat-growth{font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+    .sales-stat-growth.positive{color:#15945f}
+    .sales-stat-growth.negative{color:#dc5b52}
+    .sales-stat-growth.neutral{color:#8795a8}
     .sales-stat-sparkline{display:block;width:150px;height:34px;overflow:visible}
     .sales-stat-trend-empty{display:inline-block;width:150px;text-align:center;color:#aab4c2}
     .sales-stat-tag{display:inline-flex;padding:3px 6px;border-radius:4px;background:#edf4fb;color:#54718f;font-size:9px}
@@ -827,6 +838,7 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
           <th className="sortable" onClick={() => changeSort('sales30')}>D30</th>
           <th className="sortable" onClick={() => changeSort('sales90')}>D90</th>
           <th>{label('Daily trend','天维度趋势图')}</th>
+          <th>{label('Growth','增长率')} · D{period}</th>
         </tr></thead>
         <tbody>
           {filtered.map(parent => <React.Fragment key={parent.parentSku}>
@@ -841,6 +853,7 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
               <td className="sales-stat-num">{format(parent.sales30)}</td>
               <td className="sales-stat-num">{format(parent.sales90)}</td>
               <td><TrendSparkline values={parent.dailyTrend} /></td>
+              {(() => { const g = growthValue(parent[selectedSales], parent[selectedPreviousSales]); return <td className={`sales-stat-growth ${g == null ? 'neutral' : g >= 0 ? 'positive' : 'negative'}`}>{formatGrowth(g)}</td>; })()}
             </tr>
             {expanded.has(parent.parentSku) && parent.variants.map(v => <tr className="sales-stat-child" key={`${v.asin}|${v.variantSku}`}>
               <td><div className="sales-stat-thumb">{v.imageUrl ? <img src={v.imageUrl} alt="" onError={e => {e.currentTarget.style.display='none';}}/> : <Package size={15}/>}</div></td>
@@ -853,9 +866,10 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
               <td className="sales-stat-num">{format(v.sales30)}</td>
               <td className="sales-stat-num">{format(v.sales90)}</td>
               <td><TrendSparkline values={v.dailyTrend} /></td>
+              {(() => { const g = growthValue(v[selectedSales], v[selectedPreviousSales]); return <td className={`sales-stat-growth ${g == null ? 'neutral' : g >= 0 ? 'positive' : 'negative'}`}>{formatGrowth(g)}</td>; })()}
             </tr>)}
           </React.Fragment>)}
-          {!filtered.length && <tr><td colSpan="10" className="sales-stat-empty">{label('No matching mapped products.','没有符合条件的映射商品。')}</td></tr>}
+          {!filtered.length && <tr><td colSpan="11" className="sales-stat-empty">{label('No matching mapped products.','没有符合条件的映射商品。')}</td></tr>}
         </tbody>
       </table>
     </div>
