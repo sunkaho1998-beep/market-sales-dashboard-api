@@ -728,8 +728,26 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
             [v.variantSku, v.salesSku].some(x => String(x || '').toLowerCase().includes(q))
           ))
     )).sort((a, b) => {
-      const diff = number(b[sort.key]) - number(a[sort.key]);
-      return (sort.direction === 'desc' ? diff : -diff) || a.parentSku.localeCompare(b.parentSku);
+      const valueFor = item => {
+        if (sort.key === 'parentSku') return item.parentSku || '';
+        if (sort.key === 'growth') {
+          const current = number(item[`sales${period}`]);
+          const previous = number(item[`previousSales${period}`]);
+          return previous > 0 ? ((current - previous) / previous) * 100 : null;
+        }
+        return item[sort.key];
+      };
+      const av = valueFor(a);
+      const bv = valueFor(b);
+      let diff;
+      if (sort.key === 'parentSku') diff = String(av).localeCompare(String(bv));
+      else {
+        const aMissing = av == null || !Number.isFinite(Number(av));
+        const bMissing = bv == null || !Number.isFinite(Number(bv));
+        if (aMissing !== bMissing) return aMissing ? 1 : -1;
+        diff = number(av) - number(bv);
+      }
+      return (sort.direction === 'desc' ? -diff : diff) || a.parentSku.localeCompare(b.parentSku);
     });
   }, [data, category, search, searchBy, sort]);
 
@@ -742,6 +760,15 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
     key,
     direction: old.key === key && old.direction === 'desc' ? 'asc' : 'desc'
   }));
+  const sortHeader = (key, title) => (
+    <th className={`sortable ${sort.key === key ? 'sort-active' : ''}`} onClick={() => changeSort(key)} aria-sort={sort.key === key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <span className="sales-stat-sort-label">{title}</span>
+      <span className="sales-stat-sort-icons" aria-hidden="true">
+        <span className={sort.key === key && sort.direction === 'asc' ? 'selected' : ''}>▲</span>
+        <span className={sort.key === key && sort.direction === 'desc' ? 'selected' : ''}>▼</span>
+      </span>
+    </th>
+  );
   const totalVariants = filtered.reduce((sum, p) => sum + p.variants.length, 0);
   const matchedVariants = filtered.reduce((sum, p) => sum + p.matchedVariants, 0);
   const selectedSales = `sales${period}`;
@@ -756,26 +783,30 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
 
   const css = `
     .sales-stat-page{color:#1c2938;min-width:0}
-    .sales-stat-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:0 0 14px}
+    .sales-stat-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 10px}
     .sales-stat-search-group{display:flex;align-items:center;gap:0;background:#fff;border:1px solid #d9e1ec;border-radius:7px;height:38px;min-width:280px;flex:1;max-width:560px;color:#718096;overflow:hidden}
     .sales-stat-search-mode{height:100%;border:0;border-right:1px solid #e3e8ef;border-radius:0;background:#f8fafc;color:#40536b;padding:0 12px;font-size:12px;font-weight:700;cursor:pointer;outline:none;min-width:105px}
     .sales-stat-search{display:flex;align-items:center;gap:8px;padding:0 11px;flex:1;min-width:0}
     .sales-stat-search input{border:0;outline:0;width:100%;min-width:0;color:#26364a;background:transparent;font-size:12px}
     .sales-stat-select,.sales-stat-btn{height:38px;border:1px solid #d9e1ec;background:#fff;color:#40536b;border-radius:7px;padding:0 12px;font-size:12px;font-weight:600;cursor:pointer}
     .sales-stat-btn.active{background:#e8f1ff;border-color:#9fc3f7;color:#2563b9}
-    .sales-stat-summary{font-size:11px;color:#8190a4;margin:0 0 10px;display:flex;gap:14px;flex-wrap:wrap}
+    .sales-stat-summary{font-size:11px;color:#8190a4;margin:0 0 8px;display:flex;gap:10px;flex-wrap:wrap}
     .sales-stat-wrap{overflow:auto;border:1px solid #dfe5ed;border-radius:9px;background:#fff;max-width:100%}
-    .sales-stat-table{width:100%;min-width:1480px;border-collapse:separate;border-spacing:0;font-size:11px;color:#34445a}
-    .sales-stat-table th{position:sticky;top:0;z-index:2;background:#f5f7fa;color:#63738a;text-align:left;font-size:10px;font-weight:700;letter-spacing:.02em;padding:12px 10px;border-bottom:1px solid #e3e8ef;white-space:nowrap}
-    .sales-stat-table th.sortable{cursor:pointer}
-    .sales-stat-table td{padding:10px;border-bottom:1px solid #e9edf2;vertical-align:middle;white-space:nowrap}
+    .sales-stat-table{width:100%;min-width:1160px;border-collapse:separate;border-spacing:0;table-layout:auto;font-size:11px;color:#34445a}
+    .sales-stat-table th{position:sticky;top:0;z-index:2;background:#f5f7fa;color:#63738a;text-align:left;font-size:10px;font-weight:700;letter-spacing:.01em;padding:8px 7px;border-bottom:1px solid #e3e8ef;white-space:nowrap}
+    .sales-stat-table th.sortable{cursor:pointer;user-select:none}
+    .sales-stat-table th.sortable:hover{background:#edf2f8;color:#40536b}
+    .sales-stat-sort-label{vertical-align:middle}
+    .sales-stat-sort-icons{display:inline-flex;flex-direction:column;vertical-align:middle;margin-left:5px;gap:0;line-height:6px;font-size:7px;color:#b5bfcb}
+    .sales-stat-sort-icons span.selected{color:#3478d4}
+    .sales-stat-table td{padding:7px;border-bottom:1px solid #e9edf2;vertical-align:middle;white-space:nowrap}
     .sales-stat-table tbody tr:hover{background:#f8fbff}
     .sales-stat-parent{background:#fbfcfe;font-weight:700}
     .sales-stat-parent td{background:#fbfcfe}
-    .sales-stat-product{display:flex;align-items:center;gap:9px;min-width:190px}
-    .sales-stat-thumb{width:36px;height:36px;border:1px solid #edf0f4;border-radius:5px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fff;color:#9aa7b7;flex:none}
+    .sales-stat-product{display:flex;align-items:center;gap:6px;min-width:150px}
+    .sales-stat-thumb{width:32px;height:32px;border:1px solid #edf0f4;border-radius:5px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fff;color:#9aa7b7;flex:none}
     .sales-stat-thumb img{width:100%;height:100%;object-fit:contain}
-    .sales-stat-name{display:flex;flex-direction:column;gap:3px;min-width:0}
+    .sales-stat-name{display:flex;flex-direction:column;gap:2px;min-width:0}
     .sales-stat-name strong{font-size:11px;color:#25364a}
     .sales-stat-name small{font-size:10px;color:#8795a8}
     .sales-stat-expand{border:0;background:transparent;color:#4d91d9;padding:2px 5px;cursor:pointer;font-size:14px}
@@ -788,8 +819,8 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
     .sales-stat-growth.positive{color:#15945f}
     .sales-stat-growth.negative{color:#dc5b52}
     .sales-stat-growth.neutral{color:#8795a8}
-    .sales-stat-sparkline{display:block;width:150px;height:34px;overflow:visible}
-    .sales-stat-trend-empty{display:inline-block;width:150px;text-align:center;color:#aab4c2}
+    .sales-stat-sparkline{display:block;width:118px;height:30px;overflow:visible}
+    .sales-stat-trend-empty{display:inline-block;width:118px;text-align:center;color:#aab4c2}
     .sales-stat-tag{display:inline-flex;padding:3px 6px;border-radius:4px;background:#edf4fb;color:#54718f;font-size:9px}
     .sales-stat-match{color:#16865b;font-size:9px}
     .sales-stat-unmatch{color:#b7791f;font-size:9px}
@@ -829,16 +860,16 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
       <table className="sales-stat-table">
         <thead><tr>
           <th>{label('Image','图片')}</th>
-          <th className="sortable" onClick={() => changeSort('parentSku')}>{label('Parent SKU','父 SKU')}</th>
+          {sortHeader('parentSku', label('Parent SKU','父 SKU'))}
           <th>{label('MSKU / Price','MSKU / 售价')}</th>
           <th>{label('ASIN','ASIN')}</th>
-          <th className="sortable" onClick={() => changeSort('availableStock')}>{label('FBA available','FBA 可售')}</th>
-          <th>{label('Reserved','预留库存')}</th>
-          <th className="sortable" onClick={() => changeSort('sales7')}>D7</th>
-          <th className="sortable" onClick={() => changeSort('sales30')}>D30</th>
-          <th className="sortable" onClick={() => changeSort('sales90')}>D90</th>
+          {sortHeader('availableStock', label('FBA available','FBA 可售'))}
+          {sortHeader('reservedStock', label('Reserved','预留库存'))}
+          {sortHeader('sales7', 'D7')}
+          {sortHeader('sales30', 'D30')}
+          {sortHeader('sales90', 'D90')}
           <th>{label('Daily trend','天维度趋势图')}</th>
-          <th>{label('Growth','增长率')} · D{period}</th>
+          {sortHeader('growth', `${label('Growth','增长率')} · D${period}`)}
         </tr></thead>
         <tbody>
           {filtered.map(parent => <React.Fragment key={parent.parentSku}>
