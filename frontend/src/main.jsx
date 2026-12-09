@@ -347,8 +347,38 @@ function ProductTable({
   watched,
   compared,
   onWatch,
-  onCompare
+  onCompare,
+  sortable = false
 }) {
+  const [sort, setSort] = useState({ key: 'sales30', direction: 'desc' });
+  const changeSort = key => setSort(old => ({
+    key,
+    direction: old.key === key && old.direction === 'desc' ? 'asc' : 'desc'
+  }));
+  const sortHeader = (key, title) => (
+    <th className={sortable ? 'catalog-sortable' : ''} onClick={sortable ? () => changeSort(key) : undefined} aria-sort={sortable && sort.key === key ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      {title}
+      {sortable && <span className="catalog-sort-icons" aria-hidden="true"><span className={sort.key === key && sort.direction === 'asc' ? 'selected' : ''}>▲</span><span className={sort.key === key && sort.direction === 'desc' ? 'selected' : ''}>▼</span></span>}
+    </th>
+  );
+  const sortedItems = useMemo(() => {
+    if (!sortable) return items;
+    const value = item => {
+      if (sort.key === 'product') return String(item.title || item.sku || item.asin || '').toLowerCase();
+      if (sort.key === 'asin') return String(item.asin || '').toLowerCase();
+      if (sort.key === 'status') return String(item.status || '').toLowerCase();
+      return item[sort.key];
+    };
+    return [...items].sort((a, b) => {
+      const av = value(a), bv = value(b);
+      const aMissing = av == null || av === '' || (typeof av === 'number' && !Number.isFinite(av));
+      const bMissing = bv == null || bv === '' || (typeof bv === 'number' && !Number.isFinite(bv));
+      if (aMissing !== bMissing) return aMissing ? 1 : -1;
+      let diff = typeof av === 'string' ? av.localeCompare(bv) : Number(av || 0) - Number(bv || 0);
+      return (sort.direction === 'desc' ? -diff : diff) || String(a.asin || '').localeCompare(String(b.asin || ''));
+    });
+  }, [items, sortable, sort]);
+
   if (!items.length) {
     return (
       <div className="empty-state">
@@ -360,24 +390,25 @@ function ProductTable({
 
   return (
     <div className="table-wrap">
+      {sortable && <style>{`.data-table th.catalog-sortable{cursor:pointer;user-select:none;white-space:nowrap}.data-table th.catalog-sortable:hover{background:#edf2f8;color:#40536b}.catalog-sort-icons{display:inline-flex;flex-direction:column;vertical-align:middle;margin-left:5px;gap:0;line-height:6px;font-size:7px;color:#b5bfcb}.catalog-sort-icons span.selected{color:#3478d4}`}</style>}
       <table className="data-table">
         <thead>
           <tr>
-            <th>{t.product}</th>
-            <th>{t.asin}</th>
-            <th>{t.sales7}</th>
-            <th>{t.sales30}</th>
-            <th>{t.sales90}</th>
-            <th>{t.available}</th>
-            <th>{t.reserved}</th>
-            <th>{t.daysCover}</th>
-            <th>{t.status}</th>
+            {sortable ? sortHeader('product', t.product) : <th>{t.product}</th>}
+            {sortable ? sortHeader('asin', t.asin) : <th>{t.asin}</th>}
+            {sortable ? sortHeader('sales7', t.sales7) : <th>{t.sales7}</th>}
+            {sortable ? sortHeader('sales30', t.sales30) : <th>{t.sales30}</th>}
+            {sortable ? sortHeader('sales90', t.sales90) : <th>{t.sales90}</th>}
+            {sortable ? sortHeader('availableStock', t.available) : <th>{t.available}</th>}
+            {sortable ? sortHeader('reservedStock', t.reserved) : <th>{t.reserved}</th>}
+            {sortable ? sortHeader('daysOfCover', t.daysCover) : <th>{t.daysCover}</th>}
+            {sortable ? sortHeader('status', t.status) : <th>{t.status}</th>}
             <th>{t.actions}</th>
           </tr>
         </thead>
 
         <tbody>
-          {items.map(item => {
+          {sortedItems.map(item => {
             const key = `${item.marketCode || 'US'}|${item.asin || item.id}`;
 
             const skuList = [
@@ -1845,6 +1876,7 @@ function App() {
                 compared={compared}
                 onWatch={toggleWatch}
                 onCompare={toggleCompare}
+                sortable
               />
             </section>
           )}
