@@ -13,8 +13,6 @@ import {
   ResponsiveContainer, CartesianGrid
 } from 'recharts';
 import './style.css';
-import './BestSellerRanking.css';
-import BestSellerRanking from './BestSellerRanking.jsx';
 import parentVariantMapping from './parentVariantMapping.json';
 
 const WATCH_KEY = 'keychron-v42-watchlist';
@@ -1161,7 +1159,7 @@ function App() {
     }
 
     if (
-      ['catalog', 'salesStats', 'watchlist', 'compare', 'ranking'].includes(page) &&
+      ['catalog', 'salesStats', 'watchlist', 'compare'].includes(page) &&
       market === 'GLOBAL'
     ) {
       setMarket('US');
@@ -1235,12 +1233,7 @@ function App() {
         { id: 'catalog', label: t.catalog, icon: Package },
         { id: 'salesStats', label: t.salesStats, icon: TrendingUp },
         { id: 'watchlist', label: t.watchlist, icon: Star },
-        { id: 'compare', label: t.compare, icon: GitCompare },
-        {
-          id: 'ranking',
-          label: lang === 'zh' ? '畅销排行榜' : 'Best-seller Ranking',
-          icon: BarChart3
-        }
+        { id: 'compare', label: t.compare, icon: GitCompare }
       ]
     },
     {
@@ -1452,14 +1445,6 @@ function App() {
                 <X size={15}/>
               </button>
             </div>
-          )}
-
-          {/* BEST-SELLER RANKING: US FOUR-STORE CONSOLIDATED */}
-          {activePage === 'ranking' && market === 'US' && (
-            <BestSellerRanking
-              items={currentDashboard?.skuItems || []}
-              lang={lang}
-            />
           )}
 
           {/* GLOBAL OVERVIEW: US ONLY */}
