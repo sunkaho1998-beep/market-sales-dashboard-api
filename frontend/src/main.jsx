@@ -15,6 +15,7 @@ import {
 import './style.css';
 import './BestSellerRanking.css';
 import BestSellerRanking from './BestSellerRanking.jsx';
+import parentVariantMapping from './parentVariantMapping.json';
 
 const WATCH_KEY = 'keychron-v42-watchlist';
 const LANG_KEY = 'dash-lang';
@@ -30,6 +31,7 @@ const TEXT = {
     au: 'Australia',
     global: 'Global Overview',
     catalog: 'Product Catalog',
+    salesStats: 'Sales Statistics',
     watchlist: 'Product Watchlist',
     compare: 'Product Comparison',
     sync: 'Sync Center',
@@ -134,6 +136,7 @@ const TEXT = {
     au: '澳洲站',
     global: '全球经营总览',
     catalog: '商品目录',
+    salesStats: '销量统计',
     watchlist: '重点关注商品',
     compare: '商品对比',
     sync: '同步中心',
@@ -554,6 +557,285 @@ function ComparisonTable({ records, t, onRemove, onClear }) {
     </section>
   );
 }  
+
+function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
+  const zh = lang === 'zh';
+  const [period, setPeriod] = useState(30);
+  const [category, setCategory] = useState('all');
+  const [search, setSearch] = useState('');
+  const [expanded, setExpanded] = useState(() => new Set());
+  const [sort, setSort] = useState({ key: 'sales30', direction: 'desc' });
+
+  const number = value => {
+    const n = Number(value ?? 0);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const format = value => number(value).toLocaleString('en-US', { maximumFractionDigits: 1 });
+
+  const data = useMemo(() => {
+    const catalogByAsin = new Map();
+    for (const item of items) {
+      const asin = String(item.asin || '').trim().toUpperCase();
+      if (asin && !catalogByAsin.has(asin)) catalogByAsin.set(asin, item);
+    }
+
+    // SKU sales are consolidated by ASIN across the four US stores.
+    // ASIN is used as the stable product key so harmless Seller SKU suffix
+    // differences do not hide valid sales (e.g. K10H-F6 vs K10H-F6-AZ).
+    const salesByAsin = new Map();
+    for (const row of skuItems) {
+      const asin = String(row.asin || '').trim().toUpperCase();
+      if (!asin) continue;
+      const current = salesByAsin.get(asin) || {
+        sales7: 0, sales30: 0, sales90: 0,
+        previousSales7: 0, previousSales30: 0, previousSales90: 0,
+        sellerSkus: new Set(), rows: 0
+      };
+      current.sales7 += number(row.sales7);
+      current.sales30 += number(row.sales30);
+      current.sales90 += number(row.sales90);
+      current.previousSales7 += number(row.previousSales7);
+      current.previousSales30 += number(row.previousSales30);
+      current.previousSales90 += number(row.previousSales90);
+      const sellerSku = row.sellerSku || row.sku;
+      if (sellerSku) current.sellerSkus.add(String(sellerSku));
+      current.rows += 1;
+      salesByAsin.set(asin, current);
+    }
+
+    const uniqueMappings = new Map();
+    for (const mapping of (Array.isArray(parentVariantMapping) ? parentVariantMapping : [])) {
+      const parentSku = String(mapping.parentSku || '').trim();
+      const variantSku = String(mapping.variantSku || '').trim();
+      const asin = String(mapping.asin || '').trim().toUpperCase();
+      if (!parentSku || !variantSku || !asin) continue;
+      const key = `${parentSku}|${variantSku}|${asin}`;
+      if (!uniqueMappings.has(key)) uniqueMappings.set(key, mapping);
+    }
+
+    const parents = new Map();
+    for (const mapping of uniqueMappings.values()) {
+      const asin = String(mapping.asin).trim().toUpperCase();
+      const catalogItem = catalogByAsin.get(asin) || null;
+      const sales = salesByAsin.get(asin) || null;
+      const variant = {
+        parentSku: mapping.parentSku,
+        variantSku: mapping.variantSku,
+        salesSku: mapping.salesSku || (sales && sales.sellerSkus.size === 1 ? [...sales.sellerSkus][0] : mapping.variantSku),
+        asin,
+        parentAsin: mapping.parentAsin || '',
+        stores: String(mapping.stores || '—'),
+        title: catalogItem?.title || '',
+        imageUrl: catalogItem?.imageUrl || null,
+        category: catalogItem?.category || '',
+        listingStatus: catalogItem?.listingStatus || '',
+        catalogMatched: Boolean(catalogItem),
+        salesMatched: Boolean(sales),
+        sales7: sales?.sales7 || 0,
+        sales30: sales?.sales30 || 0,
+        sales90: sales?.sales90 || 0,
+        previousSales7: sales?.previousSales7 || 0,
+        previousSales30: sales?.previousSales30 || 0,
+        previousSales90: sales?.previousSales90 || 0,
+        availableStock: catalogItem?.availableStock,
+        reservedStock: catalogItem?.reservedStock,
+        daysOfCover: catalogItem?.daysOfCover,
+        sellerSkus: sales ? [...sales.sellerSkus] : []
+      };
+
+      if (!parents.has(mapping.parentSku)) {
+        parents.set(mapping.parentSku, {
+          parentSku: mapping.parentSku,
+          variants: [],
+          sales7: 0, sales30: 0, sales90: 0,
+          previousSales7: 0, previousSales30: 0, previousSales90: 0,
+          availableStock: 0, reservedStock: 0,
+          stockRows: 0, matchedVariants: 0, catalogVariants: 0
+        });
+      }
+      const parent = parents.get(mapping.parentSku);
+      parent.variants.push(variant);
+      parent.sales7 += variant.sales7;
+      parent.sales30 += variant.sales30;
+      parent.sales90 += variant.sales90;
+      parent.previousSales7 += variant.previousSales7;
+      parent.previousSales30 += variant.previousSales30;
+      parent.previousSales90 += variant.previousSales90;
+      if (variant.salesMatched) parent.matchedVariants += 1;
+      if (variant.catalogMatched) parent.catalogVariants += 1;
+      if (variant.availableStock != null) {
+        parent.availableStock += number(variant.availableStock);
+        parent.stockRows += 1;
+      }
+      if (variant.reservedStock != null) parent.reservedStock += number(variant.reservedStock);
+    }
+
+    return [...parents.values()].map(parent => ({
+      ...parent,
+      variants: parent.variants.sort((a, b) => number(b.sales30) - number(a.sales30) || a.variantSku.localeCompare(b.variantSku)),
+      daysOfCover: parent.sales30 > 0 && parent.stockRows > 0
+        ? (parent.availableStock / (parent.sales30 / 30))
+        : null
+    }));
+  }, [items, skuItems]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const matchesCategory = parent => category === 'all' || parent.variants.some(v => {
+      const c = String(v.category || '').toLowerCase();
+      return category === 'keyboard' ? c.includes('keyboard') || c.includes('键盘')
+        : category === 'mouse' ? c.includes('mouse') || c.includes('鼠标')
+        : !c.includes('keyboard') && !c.includes('键盘') && !c.includes('mouse') && !c.includes('鼠标');
+    });
+    return data.filter(parent => matchesCategory(parent) && (
+      !q || parent.parentSku.toLowerCase().includes(q) || parent.variants.some(v =>
+        [v.variantSku, v.salesSku, v.asin, v.title, v.stores].some(x => String(x || '').toLowerCase().includes(q))
+      )
+    )).sort((a, b) => {
+      const diff = number(b[sort.key]) - number(a[sort.key]);
+      return (sort.direction === 'desc' ? diff : -diff) || a.parentSku.localeCompare(b.parentSku);
+    });
+  }, [data, category, search, sort]);
+
+  const toggleExpanded = parentSku => setExpanded(old => {
+    const next = new Set(old);
+    if (next.has(parentSku)) next.delete(parentSku); else next.add(parentSku);
+    return next;
+  });
+  const changeSort = key => setSort(old => ({
+    key,
+    direction: old.key === key && old.direction === 'desc' ? 'asc' : 'desc'
+  }));
+  const totalVariants = filtered.reduce((sum, p) => sum + p.variants.length, 0);
+  const matchedVariants = filtered.reduce((sum, p) => sum + p.matchedVariants, 0);
+  const selectedSales = `sales${period}`;
+  const dailyAverage = value => number(value) / 30;
+  const label = (en, cn) => zh ? cn : en;
+
+  const css = `
+    .sales-stat-page{color:#1c2938;min-width:0}
+    .sales-stat-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:0 0 14px}
+    .sales-stat-search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #d9e1ec;border-radius:7px;padding:0 11px;height:38px;min-width:250px;flex:1;max-width:390px;color:#718096}
+    .sales-stat-search input{border:0;outline:0;width:100%;min-width:0;color:#26364a;background:transparent;font-size:12px}
+    .sales-stat-select,.sales-stat-btn{height:38px;border:1px solid #d9e1ec;background:#fff;color:#40536b;border-radius:7px;padding:0 12px;font-size:12px;font-weight:600;cursor:pointer}
+    .sales-stat-btn.active{background:#e8f1ff;border-color:#9fc3f7;color:#2563b9}
+    .sales-stat-summary{font-size:11px;color:#8190a4;margin:0 0 10px;display:flex;gap:14px;flex-wrap:wrap}
+    .sales-stat-wrap{overflow:auto;border:1px solid #dfe5ed;border-radius:9px;background:#fff;max-width:100%}
+    .sales-stat-table{width:100%;min-width:1480px;border-collapse:separate;border-spacing:0;font-size:11px;color:#34445a}
+    .sales-stat-table th{position:sticky;top:0;z-index:2;background:#f5f7fa;color:#63738a;text-align:left;font-size:10px;font-weight:700;letter-spacing:.02em;padding:12px 10px;border-bottom:1px solid #e3e8ef;white-space:nowrap}
+    .sales-stat-table th.sortable{cursor:pointer}
+    .sales-stat-table td{padding:10px;border-bottom:1px solid #e9edf2;vertical-align:middle;white-space:nowrap}
+    .sales-stat-table tbody tr:hover{background:#f8fbff}
+    .sales-stat-parent{background:#fbfcfe;font-weight:700}
+    .sales-stat-parent td{background:#fbfcfe}
+    .sales-stat-product{display:flex;align-items:center;gap:9px;min-width:190px}
+    .sales-stat-thumb{width:36px;height:36px;border:1px solid #edf0f4;border-radius:5px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fff;color:#9aa7b7;flex:none}
+    .sales-stat-thumb img{width:100%;height:100%;object-fit:contain}
+    .sales-stat-name{display:flex;flex-direction:column;gap:3px;min-width:0}
+    .sales-stat-name strong{font-size:11px;color:#25364a}
+    .sales-stat-name small{font-size:10px;color:#8795a8}
+    .sales-stat-expand{border:0;background:transparent;color:#4d91d9;padding:2px 5px;cursor:pointer;font-size:14px}
+    .sales-stat-child{background:#fff}
+    .sales-stat-child .sales-stat-product{padding-left:23px}
+    .sales-stat-child .sales-stat-name strong{font-weight:600}
+    .sales-stat-muted{color:#8b98a9}
+    .sales-stat-num{text-align:right;font-variant-numeric:tabular-nums}
+    .sales-stat-tag{display:inline-flex;padding:3px 6px;border-radius:4px;background:#edf4fb;color:#54718f;font-size:9px}
+    .sales-stat-match{color:#16865b;font-size:9px}
+    .sales-stat-unmatch{color:#b7791f;font-size:9px}
+    .sales-stat-periods{display:flex;gap:5px;margin-left:auto}
+    .sales-stat-note{font-size:10px;color:#8a97a8;padding:10px 2px}
+    .sales-stat-empty{text-align:center;padding:36px;color:#8795a8}
+    @media(max-width:760px){.sales-stat-search{max-width:none;min-width:100%}.sales-stat-periods{margin-left:0}}
+  `;
+
+  return <section className="sales-stat-page">
+    <style>{css}</style>
+    <div className="sales-stat-toolbar">
+      <label className="sales-stat-search"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder={label('Search ASIN, Parent SKU, Variant SKU or title','搜索 ASIN、父 SKU、变体 SKU 或品名')}/></label>
+      <select className="sales-stat-select" value={category} onChange={e => setCategory(e.target.value)}>
+        <option value="all">{label('All Categories','全部分类')}</option>
+        <option value="keyboard">{label('Keyboards','键盘')}</option>
+        <option value="mouse">{label('Mice','鼠标')}</option>
+        <option value="accessory">{label('Accessories','配件')}</option>
+      </select>
+      <div className="sales-stat-periods">
+        {[7, 30, 90].map(p => <button key={p} className={`sales-stat-btn ${period === p ? 'active' : ''}`} onClick={() => setPeriod(p)}>D{p}</button>)}
+      </div>
+    </div>
+    <div className="sales-stat-summary">
+      <span>{label('Parent SKUs','父 SKU')}: {filtered.length.toLocaleString('en-US')}</span>
+      <span>{label('Variants','子变体')}: {totalVariants.toLocaleString('en-US')}</span>
+      <span>{label('Sales matched','销量已匹配')}: {matchedVariants.toLocaleString('en-US')} / {totalVariants.toLocaleString('en-US')}</span>
+      <span>{label('US · Four-store consolidated','美国站 · 四店铺合并')}</span>
+    </div>
+    <div className="sales-stat-wrap">
+      <table className="sales-stat-table">
+        <thead><tr>
+          <th>{label('Image','图片')}</th>
+          <th className="sortable" onClick={() => changeSort('parentSku')}>{label('Parent SKU','父 SKU')}</th>
+          <th>{label('Parent ASIN','父 ASIN')}</th>
+          <th>{label('MSKU / Price','MSKU / 售价')}</th>
+          <th>{label('ASIN','ASIN')}</th>
+          <th>{label('Store / Country','店铺 / 国家')}</th>
+          <th>{label('Listing tag','Listing 标签')}</th>
+          <th className="sortable" onClick={() => changeSort('availableStock')}>{label('FBA available','FBA 可售')}</th>
+          <th>{label('Reserved','预留库存')}</th>
+          <th>{label('Days of cover','可售天数')}</th>
+          <th>{label('Daily trend','销量趋势')}</th>
+          <th>{label('Avg / day · 30D','30天日均')}</th>
+          <th className="sortable" onClick={() => changeSort('sales7')}>D7</th>
+          <th className="sortable" onClick={() => changeSort('sales30')}>D30</th>
+          <th className="sortable" onClick={() => changeSort('sales90')}>D90</th>
+          <th>{label(`D${period} subtotal`,`D${period} 小计`)}</th>
+        </tr></thead>
+        <tbody>
+          {filtered.map(parent => <React.Fragment key={parent.parentSku}>
+            <tr className="sales-stat-parent">
+              <td><div className="sales-stat-thumb"><Package size={17}/></div></td>
+              <td><button className="sales-stat-expand" onClick={() => toggleExpanded(parent.parentSku)}>{expanded.has(parent.parentSku) ? '▾' : '▸'}</button> {parent.parentSku}<div className="sales-stat-muted" style={{fontWeight:400,marginLeft:22,fontSize:9}}>{parent.variants.length} {label('variants','个变体')} · {parent.matchedVariants}/{parent.variants.length} {label('sales matched','已匹配销量')}</div></td>
+              <td className="sales-stat-muted">—</td>
+              <td><span className="sales-stat-tag">Parent SKU</span></td>
+              <td className="sales-stat-muted">—</td>
+              <td>US · {label('4 stores','4 个店铺')}</td>
+              <td>—</td>
+              <td className="sales-stat-num">{parent.stockRows ? format(parent.availableStock) : '—'}</td>
+              <td className="sales-stat-num">{parent.stockRows ? format(parent.reservedStock) : '—'}</td>
+              <td className="sales-stat-num">{parent.daysOfCover == null ? '—' : `${format(parent.daysOfCover)}d`}</td>
+              <td className="sales-stat-muted">—</td>
+              <td className="sales-stat-num">{format(dailyAverage(parent.sales30))}</td>
+              <td className="sales-stat-num">{format(parent.sales7)}</td>
+              <td className="sales-stat-num">{format(parent.sales30)}</td>
+              <td className="sales-stat-num">{format(parent.sales90)}</td>
+              <td className="sales-stat-num">{format(parent[selectedSales])}</td>
+            </tr>
+            {expanded.has(parent.parentSku) && parent.variants.map(v => <tr className="sales-stat-child" key={`${v.asin}|${v.variantSku}`}>
+              <td><div className="sales-stat-thumb">{v.imageUrl ? <img src={v.imageUrl} alt="" onError={e => {e.currentTarget.style.display='none';}}/> : <Package size={15}/>}</div></td>
+              <td className="sales-stat-muted">↳ {parent.parentSku}</td>
+              <td>{v.parentAsin || '—'}</td>
+              <td><div className="sales-stat-name"><strong>{v.variantSku}</strong><small>{v.salesSku !== v.variantSku ? `${label('Sales SKU','实际销售 SKU')}: ${v.salesSku}` : v.title || '—'} · {label('Price','售价')}: —</small></div></td>
+              <td>{v.asin}</td>
+              <td>US · {v.stores}</td>
+              <td>{v.listingStatus || '—'}</td>
+              <td className="sales-stat-num">{v.availableStock == null ? '—' : format(v.availableStock)}</td>
+              <td className="sales-stat-num">{v.reservedStock == null ? '—' : format(v.reservedStock)}</td>
+              <td className="sales-stat-num">{v.daysOfCover == null ? '—' : `${format(v.daysOfCover)}d`}</td>
+              <td className="sales-stat-muted" title={label('Daily series is not currently supplied by the API','当前 API 未提供逐日销量序列')}>—</td>
+              <td className="sales-stat-num">{format(dailyAverage(v.sales30))}</td>
+              <td className="sales-stat-num">{format(v.sales7)}</td>
+              <td className="sales-stat-num">{format(v.sales30)}</td>
+              <td className="sales-stat-num">{format(v.sales90)}</td>
+              <td className="sales-stat-num">{format(v[selectedSales])}</td>
+            </tr>)}
+          </React.Fragment>)}
+          {!filtered.length && <tr><td colSpan="16" className="sales-stat-empty">{label('No matching mapped products.','没有符合条件的映射商品。')}</td></tr>}
+        </tbody>
+      </table>
+    </div>
+    <p className="sales-stat-note">{label('Sales are units, not revenue. Price and daily sparkline are shown as unavailable because the current dashboard API does not expose those fields. Inventory is shown from the ASIN-consolidated dashboard response.','销量为件数，不代表销售额。当前 Dashboard API 未提供售价及逐日销量序列，因此对应字段暂不伪造数据。库存取自 ASIN 合并后的 Dashboard 数据。')}</p>
+  </section>;
+}
+
 function App() {
   const [lang, setLang] = useState(
     () => localStorage.getItem(LANG_KEY) || 'en'
@@ -776,7 +1058,7 @@ function App() {
     }
 
     if (
-      ['catalog', 'watchlist', 'compare', 'ranking'].includes(page) &&
+      ['catalog', 'salesStats', 'watchlist', 'compare', 'ranking'].includes(page) &&
       market === 'GLOBAL'
     ) {
       setMarket('US');
@@ -848,6 +1130,7 @@ function App() {
       title: t.productsGroup,
       items: [
         { id: 'catalog', label: t.catalog, icon: Package },
+        { id: 'salesStats', label: t.salesStats, icon: TrendingUp },
         { id: 'watchlist', label: t.watchlist, icon: Star },
         { id: 'compare', label: t.compare, icon: GitCompare },
         {
@@ -1427,6 +1710,15 @@ function App() {
                 )}
               </section>
             </>
+          )}
+
+          {/* SALES STATISTICS: INDEPENDENT PARENT / VARIANT TABLE */}
+          {activePage === 'salesStats' && market === 'US' && (
+            <SalesStatistics
+              items={currentDashboard?.items || []}
+              skuItems={currentDashboard?.skuItems || []}
+              lang={lang}
+            />
           )}
 
           {/* PRODUCT CATALOG */}
