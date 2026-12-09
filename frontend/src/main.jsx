@@ -709,7 +709,6 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
   const totalVariants = filtered.reduce((sum, p) => sum + p.variants.length, 0);
   const matchedVariants = filtered.reduce((sum, p) => sum + p.matchedVariants, 0);
   const selectedSales = `sales${period}`;
-  const dailyAverage = value => number(value) / 30;
   const label = (en, cn) => zh ? cn : en;
 
   const css = `
@@ -774,15 +773,10 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
         <thead><tr>
           <th>{label('Image','图片')}</th>
           <th className="sortable" onClick={() => changeSort('parentSku')}>{label('Parent SKU','父 SKU')}</th>
-          <th>{label('Parent ASIN','父 ASIN')}</th>
           <th>{label('MSKU / Price','MSKU / 售价')}</th>
           <th>{label('ASIN','ASIN')}</th>
-          <th>{label('Listing tag','Listing 标签')}</th>
           <th className="sortable" onClick={() => changeSort('availableStock')}>{label('FBA available','FBA 可售')}</th>
           <th>{label('Reserved','预留库存')}</th>
-          <th>{label('Days of cover','可售天数')}</th>
-          <th>{label('Daily trend','销量趋势')}</th>
-          <th>{label('Avg / day · 30D','30天日均')}</th>
           <th className="sortable" onClick={() => changeSort('sales7')}>D7</th>
           <th className="sortable" onClick={() => changeSort('sales30')}>D30</th>
           <th className="sortable" onClick={() => changeSort('sales90')}>D90</th>
@@ -793,15 +787,10 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
             <tr className="sales-stat-parent">
               <td><div className="sales-stat-thumb">{parent.variants.find(v => v.imageUrl)?.imageUrl ? <img src={parent.variants.find(v => v.imageUrl).imageUrl} alt="" onError={e => {e.currentTarget.style.display='none';}}/> : <Package size={17}/>}</div></td>
               <td><button className="sales-stat-expand" onClick={() => toggleExpanded(parent.parentSku)}>{expanded.has(parent.parentSku) ? '▾' : '▸'}</button> {parent.parentSku}<div className="sales-stat-muted" style={{fontWeight:400,marginLeft:22,fontSize:9}}>{parent.variants.length} {label('variants','个变体')} · {parent.matchedVariants}/{parent.variants.length} {label('sales matched','已匹配销量')}</div></td>
-              <td className="sales-stat-muted">—</td>
               <td><span className="sales-stat-tag">Parent SKU</span></td>
               <td className="sales-stat-muted">—</td>
-              <td>—</td>
               <td className="sales-stat-num">{parent.stockRows ? format(parent.availableStock) : '—'}</td>
               <td className="sales-stat-num">{parent.stockRows ? format(parent.reservedStock) : '—'}</td>
-              <td className="sales-stat-num">{parent.daysOfCover == null ? '—' : `${format(parent.daysOfCover)}d`}</td>
-              <td className="sales-stat-muted">—</td>
-              <td className="sales-stat-num">{format(dailyAverage(parent.sales30))}</td>
               <td className="sales-stat-num">{format(parent.sales7)}</td>
               <td className="sales-stat-num">{format(parent.sales30)}</td>
               <td className="sales-stat-num">{format(parent.sales90)}</td>
@@ -810,22 +799,17 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
             {expanded.has(parent.parentSku) && parent.variants.map(v => <tr className="sales-stat-child" key={`${v.asin}|${v.variantSku}`}>
               <td><div className="sales-stat-thumb">{v.imageUrl ? <img src={v.imageUrl} alt="" onError={e => {e.currentTarget.style.display='none';}}/> : <Package size={15}/>}</div></td>
               <td className="sales-stat-muted">↳ {parent.parentSku}</td>
-              <td>{v.parentAsin || '—'}</td>
               <td><div className="sales-stat-name"><strong>{v.variantSku}</strong><small>{v.salesSku !== v.variantSku ? `${label('Sales SKU','实际销售 SKU')}: ${v.salesSku}` : v.title || '—'} · {label('Price','售价')}: —</small></div></td>
               <td>{v.asin}</td>
-              <td>{v.listingStatus || '—'}</td>
               <td className="sales-stat-num">{v.availableStock == null ? '—' : format(v.availableStock)}</td>
               <td className="sales-stat-num">{v.reservedStock == null ? '—' : format(v.reservedStock)}</td>
-              <td className="sales-stat-num">{v.daysOfCover == null ? '—' : `${format(v.daysOfCover)}d`}</td>
-              <td className="sales-stat-muted" title={label('Daily series is not currently supplied by the API','当前 API 未提供逐日销量序列')}>—</td>
-              <td className="sales-stat-num">{format(dailyAverage(v.sales30))}</td>
               <td className="sales-stat-num">{format(v.sales7)}</td>
               <td className="sales-stat-num">{format(v.sales30)}</td>
               <td className="sales-stat-num">{format(v.sales90)}</td>
               <td className="sales-stat-num">{format(v[selectedSales])}</td>
             </tr>)}
           </React.Fragment>)}
-          {!filtered.length && <tr><td colSpan="15" className="sales-stat-empty">{label('No matching mapped products.','没有符合条件的映射商品。')}</td></tr>}
+          {!filtered.length && <tr><td colSpan="10" className="sales-stat-empty">{label('No matching mapped products.','没有符合条件的映射商品。')}</td></tr>}
         </tbody>
       </table>
     </div>
