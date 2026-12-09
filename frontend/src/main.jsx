@@ -558,6 +558,33 @@ function ComparisonTable({ records, t, onRemove, onClear }) {
   );
 }  
 
+function TrendSparkline({ values, label = 'Daily sales trend unavailable' }) {
+  const points = Array.isArray(values)
+    ? values.map(value => Number(typeof value === 'object' ? (value.units ?? value.sales ?? value.value) : value)).filter(Number.isFinite)
+    : [];
+  if (points.length < 2) {
+    return <span className="sales-stat-trend-empty" title={label}>—</span>;
+  }
+  const width = 150;
+  const height = 34;
+  const min = Math.min(0, ...points);
+  const max = Math.max(1, ...points);
+  const range = Math.max(1, max - min);
+  const coords = points.map((value, index) => ({
+    x: (index / (points.length - 1)) * width,
+    y: height - ((value - min) / range) * (height - 4) - 2
+  }));
+  const path = coords.map((point, index) => `${index ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ');
+  const average = points.reduce((sum, value) => sum + value, 0) / points.length;
+  const averageY = height - ((average - min) / range) * (height - 4) - 2;
+  return (
+    <svg className="sales-stat-sparkline" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Daily sales trend">
+      <line x1="0" y1={averageY} x2={width} y2={averageY} stroke="#32c987" strokeWidth="1.3" strokeDasharray="5 5" />
+      <path d={path} fill="none" stroke="#526dff" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
   const zh = lang === 'zh';
   const [period, setPeriod] = useState(30);
@@ -640,6 +667,7 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
         availableStock: catalogItem?.availableStock,
         reservedStock: catalogItem?.reservedStock,
         daysOfCover: catalogItem?.daysOfCover,
+        dailyTrend: catalogItem?.dailyTrend || catalogItem?.dailySalesTrend || catalogItem?.dailySales || [],
         sellerSkus: sales ? [...sales.sellerSkus] : []
       };
 
@@ -649,7 +677,7 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
           variants: [],
           sales7: 0, sales30: 0, sales90: 0,
           previousSales7: 0, previousSales30: 0, previousSales90: 0,
-          availableStock: 0, reservedStock: 0,
+          availableStock: 0, reservedStock: 0, dailyTrend: [],
           stockRows: 0, matchedVariants: 0, catalogVariants: 0
         });
       }
@@ -668,6 +696,11 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
         parent.stockRows += 1;
       }
       if (variant.reservedStock != null) parent.reservedStock += number(variant.reservedStock);
+      if (Array.isArray(variant.dailyTrend) && variant.dailyTrend.length) {
+        const values = variant.dailyTrend.map(point => number(typeof point === 'object' ? (point.units ?? point.sales ?? point.value) : point));
+        if (!parent.dailyTrend.length) parent.dailyTrend = values;
+        else if (parent.dailyTrend.length === values.length) parent.dailyTrend = parent.dailyTrend.map((value, index) => value + values[index]);
+      }
     }
 
     return [...parents.values()].map(parent => ({
@@ -739,6 +772,8 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
     .sales-stat-child .sales-stat-name strong{font-weight:600}
     .sales-stat-muted{color:#8b98a9}
     .sales-stat-num{text-align:right;font-variant-numeric:tabular-nums}
+    .sales-stat-sparkline{display:block;width:150px;height:34px;overflow:visible}
+    .sales-stat-trend-empty{display:inline-block;width:150px;text-align:center;color:#aab4c2}
     .sales-stat-tag{display:inline-flex;padding:3px 6px;border-radius:4px;background:#edf4fb;color:#54718f;font-size:9px}
     .sales-stat-match{color:#16865b;font-size:9px}
     .sales-stat-unmatch{color:#b7791f;font-size:9px}
@@ -780,7 +815,7 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
           <th className="sortable" onClick={() => changeSort('sales7')}>D7</th>
           <th className="sortable" onClick={() => changeSort('sales30')}>D30</th>
           <th className="sortable" onClick={() => changeSort('sales90')}>D90</th>
-          <th>{label(`D${period} subtotal`,`D${period} 小计`)}</th>
+          <th>{label('Daily trend','天维度趋势图')}</th>
         </tr></thead>
         <tbody>
           {filtered.map(parent => <React.Fragment key={parent.parentSku}>
@@ -794,7 +829,7 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
               <td className="sales-stat-num">{format(parent.sales7)}</td>
               <td className="sales-stat-num">{format(parent.sales30)}</td>
               <td className="sales-stat-num">{format(parent.sales90)}</td>
-              <td className="sales-stat-num">{format(parent[selectedSales])}</td>
+              <td><TrendSparkline values={parent.dailyTrend} /></td>
             </tr>
             {expanded.has(parent.parentSku) && parent.variants.map(v => <tr className="sales-stat-child" key={`${v.asin}|${v.variantSku}`}>
               <td><div className="sales-stat-thumb">{v.imageUrl ? <img src={v.imageUrl} alt="" onError={e => {e.currentTarget.style.display='none';}}/> : <Package size={15}/>}</div></td>
@@ -806,14 +841,14 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
               <td className="sales-stat-num">{format(v.sales7)}</td>
               <td className="sales-stat-num">{format(v.sales30)}</td>
               <td className="sales-stat-num">{format(v.sales90)}</td>
-              <td className="sales-stat-num">{format(v[selectedSales])}</td>
+              <td><TrendSparkline values={v.dailyTrend} /></td>
             </tr>)}
           </React.Fragment>)}
           {!filtered.length && <tr><td colSpan="10" className="sales-stat-empty">{label('No matching mapped products.','没有符合条件的映射商品。')}</td></tr>}
         </tbody>
       </table>
     </div>
-    <p className="sales-stat-note">{label('Sales are units, not revenue. Price and daily sparkline are shown as unavailable because the current dashboard API does not expose those fields. Inventory is shown from the ASIN-consolidated dashboard response.','销量为件数，不代表销售额。当前 Dashboard API 未提供售价及逐日销量序列，因此对应字段暂不伪造数据。库存取自 ASIN 合并后的 Dashboard 数据。')}</p>
+    <p className="sales-stat-note">{label('Sales are units, not revenue. The daily sparkline uses actual daily history when supplied by the API; it remains blank until that time-series data is connected.','销量为件数，不代表销售额。天维度趋势图仅在 API 提供真实逐日销量序列后绘制；当前尚未接入该历史序列，因此不会用模拟曲线代替。')}</p>
   </section>;
 }
 
