@@ -777,7 +777,6 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
           <th>{label('Parent ASIN','父 ASIN')}</th>
           <th>{label('MSKU / Price','MSKU / 售价')}</th>
           <th>{label('ASIN','ASIN')}</th>
-          <th>{label('Store / Country','店铺 / 国家')}</th>
           <th>{label('Listing tag','Listing 标签')}</th>
           <th className="sortable" onClick={() => changeSort('availableStock')}>{label('FBA available','FBA 可售')}</th>
           <th>{label('Reserved','预留库存')}</th>
@@ -792,12 +791,11 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
         <tbody>
           {filtered.map(parent => <React.Fragment key={parent.parentSku}>
             <tr className="sales-stat-parent">
-              <td><div className="sales-stat-thumb"><Package size={17}/></div></td>
+              <td><div className="sales-stat-thumb">{parent.variants.find(v => v.imageUrl)?.imageUrl ? <img src={parent.variants.find(v => v.imageUrl).imageUrl} alt="" onError={e => {e.currentTarget.style.display='none';}}/> : <Package size={17}/>}</div></td>
               <td><button className="sales-stat-expand" onClick={() => toggleExpanded(parent.parentSku)}>{expanded.has(parent.parentSku) ? '▾' : '▸'}</button> {parent.parentSku}<div className="sales-stat-muted" style={{fontWeight:400,marginLeft:22,fontSize:9}}>{parent.variants.length} {label('variants','个变体')} · {parent.matchedVariants}/{parent.variants.length} {label('sales matched','已匹配销量')}</div></td>
               <td className="sales-stat-muted">—</td>
               <td><span className="sales-stat-tag">Parent SKU</span></td>
               <td className="sales-stat-muted">—</td>
-              <td>US · {label('4 stores','4 个店铺')}</td>
               <td>—</td>
               <td className="sales-stat-num">{parent.stockRows ? format(parent.availableStock) : '—'}</td>
               <td className="sales-stat-num">{parent.stockRows ? format(parent.reservedStock) : '—'}</td>
@@ -815,7 +813,6 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
               <td>{v.parentAsin || '—'}</td>
               <td><div className="sales-stat-name"><strong>{v.variantSku}</strong><small>{v.salesSku !== v.variantSku ? `${label('Sales SKU','实际销售 SKU')}: ${v.salesSku}` : v.title || '—'} · {label('Price','售价')}: —</small></div></td>
               <td>{v.asin}</td>
-              <td>US · {v.stores}</td>
               <td>{v.listingStatus || '—'}</td>
               <td className="sales-stat-num">{v.availableStock == null ? '—' : format(v.availableStock)}</td>
               <td className="sales-stat-num">{v.reservedStock == null ? '—' : format(v.reservedStock)}</td>
@@ -828,7 +825,7 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
               <td className="sales-stat-num">{format(v[selectedSales])}</td>
             </tr>)}
           </React.Fragment>)}
-          {!filtered.length && <tr><td colSpan="16" className="sales-stat-empty">{label('No matching mapped products.','没有符合条件的映射商品。')}</td></tr>}
+          {!filtered.length && <tr><td colSpan="15" className="sales-stat-empty">{label('No matching mapped products.','没有符合条件的映射商品。')}</td></tr>}
         </tbody>
       </table>
     </div>
