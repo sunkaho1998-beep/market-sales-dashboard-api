@@ -590,6 +590,7 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
   const [period, setPeriod] = useState(30);
   const [category, setCategory] = useState('all');
   const [search, setSearch] = useState('');
+  const [searchBy, setSearchBy] = useState('sku');
   const [expanded, setExpanded] = useState(() => new Set());
   const [sort, setSort] = useState({ key: 'sales30', direction: 'desc' });
 
@@ -721,14 +722,16 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
         : !c.includes('keyboard') && !c.includes('键盘') && !c.includes('mouse') && !c.includes('鼠标');
     });
     return data.filter(parent => matchesCategory(parent) && (
-      !q || parent.parentSku.toLowerCase().includes(q) || parent.variants.some(v =>
-        [v.variantSku, v.salesSku, v.asin, v.title, v.stores].some(x => String(x || '').toLowerCase().includes(q))
-      )
+      !q || (searchBy === 'asin'
+        ? parent.variants.some(v => String(v.asin || '').toLowerCase().includes(q))
+        : parent.parentSku.toLowerCase().includes(q) || parent.variants.some(v =>
+            [v.variantSku, v.salesSku].some(x => String(x || '').toLowerCase().includes(q))
+          ))
     )).sort((a, b) => {
       const diff = number(b[sort.key]) - number(a[sort.key]);
       return (sort.direction === 'desc' ? diff : -diff) || a.parentSku.localeCompare(b.parentSku);
     });
-  }, [data, category, search, sort]);
+  }, [data, category, search, searchBy, sort]);
 
   const toggleExpanded = parentSku => setExpanded(old => {
     const next = new Set(old);
@@ -747,7 +750,9 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
   const css = `
     .sales-stat-page{color:#1c2938;min-width:0}
     .sales-stat-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:0 0 14px}
-    .sales-stat-search{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #d9e1ec;border-radius:7px;padding:0 11px;height:38px;min-width:250px;flex:1;max-width:390px;color:#718096}
+    .sales-stat-search-group{display:flex;align-items:center;gap:0;background:#fff;border:1px solid #d9e1ec;border-radius:7px;height:38px;min-width:280px;flex:1;max-width:560px;color:#718096;overflow:hidden}
+    .sales-stat-search-mode{height:100%;border:0;border-right:1px solid #e3e8ef;border-radius:0;background:#f8fafc;color:#40536b;padding:0 12px;font-size:12px;font-weight:700;cursor:pointer;outline:none;min-width:105px}
+    .sales-stat-search{display:flex;align-items:center;gap:8px;padding:0 11px;flex:1;min-width:0}
     .sales-stat-search input{border:0;outline:0;width:100%;min-width:0;color:#26364a;background:transparent;font-size:12px}
     .sales-stat-select,.sales-stat-btn{height:38px;border:1px solid #d9e1ec;background:#fff;color:#40536b;border-radius:7px;padding:0 12px;font-size:12px;font-weight:600;cursor:pointer}
     .sales-stat-btn.active{background:#e8f1ff;border-color:#9fc3f7;color:#2563b9}
@@ -786,7 +791,13 @@ function SalesStatistics({ items = [], skuItems = [], lang = 'en' }) {
   return <section className="sales-stat-page">
     <style>{css}</style>
     <div className="sales-stat-toolbar">
-      <label className="sales-stat-search"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder={label('Search ASIN, Parent SKU, Variant SKU or title','搜索 ASIN、父 SKU、变体 SKU 或品名')}/></label>
+      <div className="sales-stat-search-group">
+        <select className="sales-stat-search-mode" aria-label={label('Search by','搜索字段')} value={searchBy} onChange={e => { setSearchBy(e.target.value); setSearch(''); }}>
+          <option value="asin">ASIN</option>
+          <option value="sku">SKU</option>
+        </select>
+        <label className="sales-stat-search"><Search size={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder={searchBy === 'asin' ? label('Enter ASIN','输入 ASIN') : label('Enter Parent SKU or Variant SKU','输入父 SKU 或变体 SKU')}/></label>
+      </div>
       <select className="sales-stat-select" value={category} onChange={e => setCategory(e.target.value)}>
         <option value="all">{label('All Categories','全部分类')}</option>
         <option value="keyboard">{label('Keyboards','键盘')}</option>
